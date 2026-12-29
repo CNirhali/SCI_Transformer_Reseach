@@ -1,0 +1,79 @@
+{
+  "device": "cuda",
+  "device_name": "NVIDIA GeForce GTX 1050 Ti",
+  "cuda_kernel_available": true,
+  "triton_available": false,
+  "shape": [
+    4096,
+    4096
+  ],
+  "iters": 20,
+  "rows": [
+    {
+      "op": "GELU",
+      "ms_per_iter": 3.8758,
+      "eff_gb_per_s": 51.944,
+      "peak_vram_mb": 335.55
+    },
+    {
+      "op": "SiLU",
+      "ms_per_iter": 3.9266,
+      "eff_gb_per_s": 51.272,
+      "peak_vram_mb": 335.55
+    },
+    {
+      "op": "ReLU2",
+      "ms_per_iter": 10.6033,
+      "eff_gb_per_s": 18.987,
+      "peak_vram_mb": 402.66
+    },
+    {
+      "op": "TeLU",
+      "ms_per_iter": 27.6085,
+      "eff_gb_per_s": 7.292,
+      "peak_vram_mb": 620.76
+    },
+    {
+      "op": "xIELU",
+      "ms_per_iter": 62.2881,
+      "eff_gb_per_s": 3.232,
+      "peak_vram_mb": 738.21
+    },
+    {
+      "op": "S4",
+      "ms_per_iter": 51.6111,
+      "eff_gb_per_s": 3.901,
+      "peak_vram_mb": 805.32
+    },
+    {
+      "op": "SwiGLU_elem",
+      "ms_per_iter": 7.779,
+      "eff_gb_per_s": 25.881,
+      "peak_vram_mb": 402.66
+    },
+    {
+      "op": "SCILU_autograd",
+      "ms_per_iter": 84.9883,
+      "eff_gb_per_s": 2.369,
+      "peak_vram_mb": 1090.53
+    },
+    {
+      "op": "SCILU_analytic",
+      "ms_per_iter": 98.5336,
+      "eff_gb_per_s": 2.043,
+      "peak_vram_mb": 1442.86
+    },
+    {
+      "op": "SCILU_cuda_train",
+      "ms_per_iter": 5.029,
+      "eff_gb_per_s": 40.033,
+      "peak_vram_mb": 335.56
+    },
+    {
+      "op": "SCILU_cuda_dx",
+      "ms_per_iter": 5.0008,
+      "eff_gb_per_s": 40.259,
+      "peak_vram_mb": 335.56
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "params": {
+    "alpha_p": 0.5,
+    "alpha_n": 0.25,
+    "tau": 4.0,
+    "delta": 1.5
+  },
+  "seam_x0": {
+    "f_jump": 5.000000016666667e-09,
+    "grad_jump": 1.6666666574627342e-08,
+    "f_pos": 2.50000005e-09,
+    "f_neg": -2.499999966666667e-09,
+    "g_pos": 0.25000000999999994,
+    "g_neg": 0.24999999333333336
+  },
+  "seam_x_neg_delta": {
+    "f_jump": 1.6666666538010362e-17,
+    "grad_jump": 3.3333332982454808e-09
+  },
+  "c2_analysis": {
+    "f2_0_pos": 1.0,
+    "f2_0_neg": 0.6666666666666666,
+    "c2_jump_at_0": 0.33333333333333337,
+    "c2_matching_alpha_p": 0.3333333333333333,
+    "is_c2_at_defaults": false
+  },
+  "gradient_verification": {
+    "max_abs_error_vs_fd": 4.977636081093806e-09,
+    "mean_abs_error_vs_fd": 5.55584780816163e-10
+  },
+  "lipschitz": {
+    "theoretical_L": 2.25,
+    "empirical_sup_grad": 2.2499999999680003,
+    "bound_holds": true
+  },
+  "negative_lobe": {
+    "x_min_theory": -0.5,
+    "y_min_theory": -0.05555555555555555,
+    "y_min_eval": -0.055555555555555566,
+    "x_min_grid": -0.50001,
+    "y_min_grid": -0.055555555538889,
+    "abs_error": 1.3877787807814457e-17
+  },
+  "tail_asymptote": {
+    "x_probe": 1000000.0,
+    "f_over_x": 2.249992000032,
+    "theoretical_slope": 2.25,
+    "abs_error": 7.999968000049762e-06
+  },
+  "exact_zero_region_max_abs": 0.0,
+  "transcendental_audit": {
+    "forbidden_calls_found": [],
+    "is_transcendental_free": true
+  },
+  "all_checks_passed": true
+}

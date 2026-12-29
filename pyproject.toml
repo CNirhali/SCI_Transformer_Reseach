@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scilu-research"
+version = "0.1.0"
+description = "SCILU (Sparse Capped Integral Linear Unit): globally C1-smooth, transcendental-free Transformer activation research package and end-to-end benchmark suite"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "torch>=2.1",
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "matplotlib>=3.7",
+    "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+llm = ["datasets>=2.18", "transformers>=4.40"]
+triton = ["triton>=2.2"]
+
+[tool.setuptools.packages.find]
+include = ["scilu*", "benchmarks*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"

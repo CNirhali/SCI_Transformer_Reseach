@@ -1,0 +1,14 @@
+{
+  "pytest_ok": true,
+  "math_all_passed": true,
+  "total_runtime_sec": 473.24,
+  "figures": [
+    "C:\\Users\\Chait\\SCI_Transformer_Reseach\\results\\figures\\scilu_overview_benchmark.png",
+    "C:\\Users\\Chait\\SCI_Transformer_Reseach\\results\\figures\\scilu_ablations.png",
+    "C:\\Users\\Chait\\SCI_Transformer_Reseach\\results\\figures\\mlp_seeds_training.png",
+    "C:\\Users\\Chait\\SCI_Transformer_Reseach\\results\\figures\\tiny_gpt_ablation.png"
+  ],
+  "report_md": "C:\\Users\\Chait\\SCI_Transformer_Reseach\\results\\REPORT.md",
+  "report_pdf": "C:\\Users\\Chait\\SCI_Transformer_Reseach\\results\\SCILU_Research_Report.pdf",
+  "latex_tables": "C:\\Users\\Chait\\SCI_Transformer_Reseach\\tmlr_paper\\generated_tables.tex"
+}

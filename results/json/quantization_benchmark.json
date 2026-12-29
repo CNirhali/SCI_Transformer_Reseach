@@ -1,0 +1,581 @@
+{
+  "seed": 42,
+  "shape": [
+    2048,
+    128
+  ],
+  "outlier_frac": 0.005,
+  "outlier_std": 12.0,
+  "rows": [
+    {
+      "activation": "GELU",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 17.81414289864523,
+      "total_rmse": 0.11362282457898286,
+      "bulk_rmse": 0.11376785493064782,
+      "tail_rmse": 0.0782636549328898,
+      "bulk_crushed_to_zero_pct": 61.246339256965,
+      "crest_factor": 49.82642921371788
+    },
+    {
+      "activation": "GELU",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 35.10781577925654,
+      "total_rmse": 0.015516077397361489,
+      "bulk_rmse": 0.015535192621675718,
+      "tail_rmse": 0.010891848191738876,
+      "bulk_crushed_to_zero_pct": 3.883454208129533,
+      "crest_factor": 49.82642921371788
+    },
+    {
+      "activation": "GELU",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 31.778234490875704,
+      "total_rmse": 0.022764651266420067,
+      "bulk_rmse": 0.017239603688278617,
+      "tail_rmse": 0.21445650655236764,
+      "bulk_crushed_to_zero_pct": 0.01188304021834128,
+      "crest_factor": 49.82642921371788
+    },
+    {
+      "activation": "GELU",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 16.476456405850215,
+      "total_rmse": 0.1325408971537361,
+      "bulk_rmse": 0.10672924586725187,
+      "tail_rmse": 1.1349877904916144,
+      "bulk_crushed_to_zero_pct": 25.016099602876462,
+      "crest_factor": 49.82642921371788
+    },
+    {
+      "activation": "SiLU",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 18.256965148836155,
+      "total_rmse": 0.10304494646619111,
+      "bulk_rmse": 0.10313475033203649,
+      "tail_rmse": 0.0825158638755878,
+      "bulk_crushed_to_zero_pct": 29.44042380287953,
+      "crest_factor": 52.21046193101968
+    },
+    {
+      "activation": "SiLU",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 34.712388853790806,
+      "total_rmse": 0.015497281173965273,
+      "bulk_rmse": 0.015513535466988493,
+      "tail_rmse": 0.01168167658490195,
+      "bulk_crushed_to_zero_pct": 2.9044450236894157,
+      "crest_factor": 52.21046193101968
+    },
+    {
+      "activation": "SiLU",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 31.8040221160663,
+      "total_rmse": 0.02166076793853457,
+      "bulk_rmse": 0.015789780120789684,
+      "tail_rmse": 0.2137877276345825,
+      "bulk_crushed_to_zero_pct": 0.009583096950275228,
+      "crest_factor": 52.21046193101968
+    },
+    {
+      "activation": "SiLU",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 16.49870929684941,
+      "total_rmse": 0.12616517387375786,
+      "bulk_rmse": 0.09868043297750295,
+      "tail_rmse": 1.1346114660058528,
+      "bulk_crushed_to_zero_pct": 16.686088409819224,
+      "crest_factor": 52.21046193101968
+    },
+    {
+      "activation": "ReLU2",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 20.437059584470102,
+      "total_rmse": 1.180280366471921,
+      "bulk_rmse": 1.164028077314064,
+      "tail_rmse": 3.038381797518025,
+      "bulk_crushed_to_zero_pct": 99.40816138540899,
+      "crest_factor": 156.10859678186728
+    },
+    {
+      "activation": "ReLU2",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 38.41337845476537,
+      "total_rmse": 0.1489941576926312,
+      "bulk_rmse": 0.1481580037453267,
+      "tail_rmse": 0.27077293771328215,
+      "bulk_crushed_to_zero_pct": 21.228660034389584,
+      "crest_factor": 156.10859678186728
+    },
+    {
+      "activation": "ReLU2",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 32.681927060637385,
+      "total_rmse": 0.2882317436815469,
+      "bulk_rmse": 0.03277333676984447,
+      "tail_rmse": 4.117561969836635,
+      "bulk_crushed_to_zero_pct": 5.194516089412921,
+      "crest_factor": 156.10859678186728
+    },
+    {
+      "activation": "ReLU2",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 16.83990693746714,
+      "total_rmse": 1.7858411059642063,
+      "bulk_rmse": 0.2785131031465401,
+      "tail_rmse": 25.36486228529628,
+      "bulk_crushed_to_zero_pct": 36.905090886760014,
+      "crest_factor": 156.10859678186728
+    },
+    {
+      "activation": "TeLU",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 20.39615366626056,
+      "total_rmse": 0.08981104586776908,
+      "bulk_rmse": 0.08985973813349278,
+      "tail_rmse": 0.07915874948525528,
+      "bulk_crushed_to_zero_pct": 19.082245971266044,
+      "crest_factor": 46.82686182697555
+    },
+    {
+      "activation": "TeLU",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 35.64951997723442,
+      "total_rmse": 0.015511772917321332,
+      "bulk_rmse": 0.015529231074974024,
+      "tail_rmse": 0.01136317423553413,
+      "bulk_crushed_to_zero_pct": 1.9595516643922783,
+      "crest_factor": 46.82686182697555
+    },
+    {
+      "activation": "TeLU",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 31.797447370328527,
+      "total_rmse": 0.024169355444135798,
+      "bulk_rmse": 0.019066153705798734,
+      "tail_rmse": 0.21442511516908724,
+      "bulk_crushed_to_zero_pct": 0.006899829804198163,
+      "crest_factor": 46.82686182697555
+    },
+    {
+      "activation": "TeLU",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 16.572428111426166,
+      "total_rmse": 0.13948131450174123,
+      "bulk_rmse": 0.11526756914318247,
+      "tail_rmse": 1.1351367441888414,
+      "bulk_crushed_to_zero_pct": 12.906131648752664,
+      "crest_factor": 46.82686182697555
+    },
+    {
+      "activation": "xIELU",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 18.37583171233344,
+      "total_rmse": 1.234731116132532,
+      "bulk_rmse": 1.2195855214190103,
+      "tail_rmse": 3.0285768446174943,
+      "bulk_crushed_to_zero_pct": 99.31691684938438,
+      "crest_factor": 153.50199541229483
+    },
+    {
+      "activation": "xIELU",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 36.63359487702625,
+      "total_rmse": 0.15089826090733122,
+      "bulk_rmse": 0.1503508446844565,
+      "tail_rmse": 0.23811402428574152,
+      "bulk_crushed_to_zero_pct": 16.37942930741042,
+      "crest_factor": 153.50199541229483
+    },
+    {
+      "activation": "xIELU",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 32.416564204654605,
+      "total_rmse": 0.2452086397712934,
+      "bulk_rmse": 0.03522109496194664,
+      "tail_rmse": 3.489323686027586,
+      "bulk_crushed_to_zero_pct": 0.6114015854275594,
+      "crest_factor": 153.50199541229483
+    },
+    {
+      "activation": "xIELU",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 17.601024121028622,
+      "total_rmse": 1.3499347353933815,
+      "bulk_rmse": 0.30947074997797436,
+      "tail_rmse": 18.895499469082914,
+      "bulk_crushed_to_zero_pct": 48.69363222373848,
+      "crest_factor": 153.50199541229483
+    },
+    {
+      "activation": "S4 (k=5)",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 44.39394289482528,
+      "total_rmse": 0.0022341645579466744,
+      "bulk_rmse": 0.0022355492510095177,
+      "tail_rmse": 0.001928248000706033,
+      "bulk_crushed_to_zero_pct": 0.0,
+      "crest_factor": 2.638954212550302
+    },
+    {
+      "activation": "S4 (k=5)",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 46.63434172037947,
+      "total_rmse": 0.001726216314222537,
+      "bulk_rmse": 0.0017286853508364623,
+      "tail_rmse": 0.001106715333517419,
+      "bulk_crushed_to_zero_pct": 0.0,
+      "crest_factor": 2.638954212550302
+    },
+    {
+      "activation": "S4 (k=5)",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 31.32304399967992,
+      "total_rmse": 0.010061439098770383,
+      "bulk_rmse": 0.010033032638181163,
+      "tail_rmse": 0.014787513037152098,
+      "bulk_crushed_to_zero_pct": 0.0,
+      "crest_factor": 2.638954212550302
+    },
+    {
+      "activation": "S4 (k=5)",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 18.27554082769335,
+      "total_rmse": 0.04518926331029079,
+      "bulk_rmse": 0.04473555468070124,
+      "tail_rmse": 0.10215732053616787,
+      "bulk_crushed_to_zero_pct": 0.027215995338781645,
+      "crest_factor": 2.638954212550302
+    },
+    {
+      "activation": "SCILU",
+      "quantizer": "INT8_per_tensor",
+      "snr_db": 18.96564554263346,
+      "total_rmse": 0.14093184866489084,
+      "bulk_rmse": 0.1408898299552758,
+      "tail_rmse": 0.1493254592934251,
+      "bulk_crushed_to_zero_pct": 73.13132890583903,
+      "crest_factor": 73.30152527840295
+    },
+    {
+      "activation": "SCILU",
+      "quantizer": "INT8_per_channel",
+      "snr_db": 34.99441830019536,
+      "total_rmse": 0.02226232460747375,
+      "bulk_rmse": 0.02227401909971399,
+      "tail_rmse": 0.01970929985853001,
+      "bulk_crushed_to_zero_pct": 16.600637822198845,
+      "crest_factor": 73.30152527840295
+    },
+    {
+      "activation": "SCILU",
+      "quantizer": "FP8_E4M3",
+      "snr_db": 31.587032271042247,
+      "total_rmse": 0.03295640356805256,
+      "bulk_rmse": 0.015434721928910967,
+      "tail_rmse": 0.4189633195949466,
+      "bulk_crushed_to_zero_pct": 0.5585053918990005,
+      "crest_factor": 73.30152527840295
+    },
+    {
+      "activation": "SCILU",
+      "quantizer": "MXFP4_b32",
+      "snr_db": 16.724462041594702,
+      "total_rmse": 0.18241826628563632,
+      "bulk_rmse": 0.1080863326614044,
+      "tail_rmse": 2.1156414771023724,
+      "bulk_crushed_to_zero_pct": 56.757134402945816,
+      "crest_factor": 73.30152527840295
+    }
+  ],
+  "outlier_std_sweep": [
+    {
+      "outlier_std": 3.0,
+      "activation": "GELU",
+      "bulk_rmse": 0.023515612806807164,
+      "bulk_crushed_to_zero_pct": 9.035345363077937,
+      "snr_db": 29.035443841402483,
+      "crest_factor": 16.326372492750604
+    },
+    {
+      "outlier_std": 3.0,
+      "activation": "SiLU",
+      "bulk_rmse": 0.023364765507805568,
+      "bulk_crushed_to_zero_pct": 6.855113919585273,
+      "snr_db": 28.34709195921448,
+      "crest_factor": 17.78073655839964
+    },
+    {
+      "outlier_std": 3.0,
+      "activation": "ReLU2",
+      "bulk_rmse": 0.16842788385470242,
+      "bulk_crushed_to_zero_pct": 50.37234206234421,
+      "snr_db": 18.742305608431025,
+      "crest_factor": 80.92799016482884
+    },
+    {
+      "outlier_std": 3.0,
+      "activation": "TeLU",
+      "bulk_rmse": 0.02313169348054524,
+      "bulk_crushed_to_zero_pct": 4.5268752060982065,
+      "snr_db": 30.086061626786073,
+      "crest_factor": 14.69753560162342
+    },
+    {
+      "outlier_std": 3.0,
+      "activation": "xIELU",
+      "bulk_rmse": 0.1905004826970188,
+      "bulk_crushed_to_zero_pct": 67.66232869883972,
+      "snr_db": 17.86226040860684,
+      "crest_factor": 66.97909619083278
+    },
+    {
+      "outlier_std": 3.0,
+      "activation": "SCILU",
+      "bulk_rmse": 0.03926231532598284,
+      "bulk_crushed_to_zero_pct": 55.38765269608851,
+      "snr_db": 23.81272159861981,
+      "crest_factor": 30.551769739476
+    },
+    {
+      "outlier_std": 6.0,
+      "activation": "GELU",
+      "bulk_rmse": 0.03615718823007543,
+      "bulk_crushed_to_zero_pct": 15.109441484264194,
+      "snr_db": 25.905082083303142,
+      "crest_factor": 24.24297514442762
+    },
+    {
+      "outlier_std": 6.0,
+      "activation": "SiLU",
+      "bulk_rmse": 0.036705120067889584,
+      "bulk_crushed_to_zero_pct": 11.043814926975122,
+      "snr_db": 25.12748299842128,
+      "crest_factor": 26.104530002466074
+    },
+    {
+      "outlier_std": 6.0,
+      "activation": "ReLU2",
+      "bulk_rmse": 0.3881016969726042,
+      "bulk_crushed_to_zero_pct": 72.12313180392398,
+      "snr_db": 18.379071470555463,
+      "crest_factor": 92.72803610107803
+    },
+    {
+      "outlier_std": 6.0,
+      "activation": "TeLU",
+      "bulk_rmse": 0.042965177202966796,
+      "bulk_crushed_to_zero_pct": 7.2641545597424,
+      "snr_db": 25.21109007792369,
+      "crest_factor": 22.096435734557684
+    },
+    {
+      "outlier_std": 6.0,
+      "activation": "xIELU",
+      "bulk_rmse": 0.37899859644163464,
+      "bulk_crushed_to_zero_pct": 79.79376701038832,
+      "snr_db": 17.491193656361997,
+      "crest_factor": 87.09490647353401
+    },
+    {
+      "outlier_std": 6.0,
+      "activation": "SCILU",
+      "bulk_rmse": 0.0573074845337142,
+      "bulk_crushed_to_zero_pct": 59.96005785857523,
+      "snr_db": 22.289518144256224,
+      "crest_factor": 43.458687348492816
+    },
+    {
+      "outlier_std": 10.0,
+      "activation": "GELU",
+      "bulk_rmse": 0.10993168320840346,
+      "bulk_crushed_to_zero_pct": 49.88466460774472,
+      "snr_db": 17.481864606698185,
+      "crest_factor": 50.39255262160305
+    },
+    {
+      "outlier_std": 10.0,
+      "activation": "SiLU",
+      "bulk_rmse": 0.09377186540424856,
+      "bulk_crushed_to_zero_pct": 27.454421445485828,
+      "snr_db": 18.383642942092163,
+      "crest_factor": 53.21713309401136
+    },
+    {
+      "outlier_std": 10.0,
+      "activation": "ReLU2",
+      "bulk_rmse": 1.127697726193493,
+      "bulk_crushed_to_zero_pct": 99.07215704317154,
+      "snr_db": 19.21877928258544,
+      "crest_factor": 164.6753541596833
+    },
+    {
+      "outlier_std": 10.0,
+      "activation": "TeLU",
+      "bulk_rmse": 0.0831425939985464,
+      "bulk_crushed_to_zero_pct": 17.737127267432502,
+      "snr_db": 20.519442172063194,
+      "crest_factor": 46.92577935227322
+    },
+    {
+      "outlier_std": 10.0,
+      "activation": "xIELU",
+      "bulk_rmse": 1.1786386097355916,
+      "bulk_crushed_to_zero_pct": 98.99378491673627,
+      "snr_db": 17.18019223712434,
+      "crest_factor": 161.9185656993386
+    },
+    {
+      "outlier_std": 10.0,
+      "activation": "SCILU",
+      "bulk_rmse": 0.13322552394510953,
+      "bulk_crushed_to_zero_pct": 72.12808342146036,
+      "snr_db": 18.23179057183311,
+      "crest_factor": 78.97798903706439
+    },
+    {
+      "outlier_std": 15.0,
+      "activation": "GELU",
+      "bulk_rmse": 0.1142454446950682,
+      "bulk_crushed_to_zero_pct": 61.37299244892483,
+      "snr_db": 18.238006289649583,
+      "crest_factor": 47.766075830640915
+    },
+    {
+      "outlier_std": 15.0,
+      "activation": "SiLU",
+      "bulk_rmse": 0.10470089460984269,
+      "bulk_crushed_to_zero_pct": 29.685307984207903,
+      "snr_db": 18.632466559901395,
+      "crest_factor": 49.787206906678946
+    },
+    {
+      "outlier_std": 15.0,
+      "activation": "ReLU2",
+      "bulk_rmse": 1.1570654867582464,
+      "bulk_crushed_to_zero_pct": 99.4935698720113,
+      "snr_db": 23.702690742805707,
+      "crest_factor": 110.34166913039903
+    },
+    {
+      "outlier_std": 15.0,
+      "activation": "TeLU",
+      "bulk_rmse": 0.09129143318734215,
+      "bulk_crushed_to_zero_pct": 19.300854766376634,
+      "snr_db": 20.670140550741966,
+      "crest_factor": 45.14723339611105
+    },
+    {
+      "outlier_std": 15.0,
+      "activation": "xIELU",
+      "bulk_rmse": 1.2168613580458294,
+      "bulk_crushed_to_zero_pct": 99.39744719996933,
+      "snr_db": 21.509248847579418,
+      "crest_factor": 109.36053256780409
+    },
+    {
+      "outlier_std": 15.0,
+      "activation": "SCILU",
+      "bulk_rmse": 0.14283357917533712,
+      "bulk_crushed_to_zero_pct": 73.33136080084819,
+      "snr_db": 19.866845549532684,
+      "crest_factor": 65.9448196993246
+    },
+    {
+      "outlier_std": 20.0,
+      "activation": "GELU",
+      "bulk_rmse": 0.13706314732339975,
+      "bulk_crushed_to_zero_pct": 65.32638276668328,
+      "snr_db": 18.722942077504435,
+      "crest_factor": 55.50086169481847
+    },
+    {
+      "outlier_std": 20.0,
+      "activation": "SiLU",
+      "bulk_rmse": 0.1746540183779766,
+      "bulk_crushed_to_zero_pct": 51.46536854613055,
+      "snr_db": 16.39948244366867,
+      "crest_factor": 56.93626215635667
+    },
+    {
+      "outlier_std": 20.0,
+      "activation": "ReLU2",
+      "bulk_rmse": 1.2340777248140153,
+      "bulk_crushed_to_zero_pct": 99.99387114073393,
+      "snr_db": 28.331404969543186,
+      "crest_factor": 125.74236467743398
+    },
+    {
+      "outlier_std": 20.0,
+      "activation": "TeLU",
+      "bulk_rmse": 0.16732108150918473,
+      "bulk_crushed_to_zero_pct": 31.533596534938095,
+      "snr_db": 17.303237979025855,
+      "crest_factor": 53.55454684555054
+    },
+    {
+      "outlier_std": 20.0,
+      "activation": "xIELU",
+      "bulk_rmse": 1.3240447903537806,
+      "bulk_crushed_to_zero_pct": 99.99540036030511,
+      "snr_db": 26.03257152254678,
+      "crest_factor": 124.79613789238691
+    },
+    {
+      "outlier_std": 20.0,
+      "activation": "SCILU",
+      "bulk_rmse": 0.20663812098691361,
+      "bulk_crushed_to_zero_pct": 80.16563520856246,
+      "snr_db": 19.922486839254315,
+      "crest_factor": 68.3756174748791
+    },
+    {
+      "outlier_std": 30.0,
+      "activation": "GELU",
+      "bulk_rmse": 0.16358802098697212,
+      "bulk_crushed_to_zero_pct": 69.1193155683665,
+      "snr_db": 19.89906513523251,
+      "crest_factor": 53.89357175350942
+    },
+    {
+      "outlier_std": 30.0,
+      "activation": "SiLU",
+      "bulk_rmse": 0.20156927558309823,
+      "bulk_crushed_to_zero_pct": 70.73993437797063,
+      "snr_db": 17.97364390032332,
+      "crest_factor": 54.61984578507692
+    },
+    {
+      "outlier_std": 30.0,
+      "activation": "ReLU2",
+      "bulk_rmse": 1.223398902138854,
+      "bulk_crushed_to_zero_pct": 100.0,
+      "snr_db": 34.13907638357181,
+      "crest_factor": 102.40723008412436
+    },
+    {
+      "outlier_std": 30.0,
+      "activation": "TeLU",
+      "bulk_rmse": 0.23609144154034234,
+      "bulk_crushed_to_zero_pct": 54.28536383428904,
+      "snr_db": 16.887639964003117,
+      "crest_factor": 52.85889344993117
+    },
+    {
+      "outlier_std": 30.0,
+      "activation": "xIELU",
+      "bulk_rmse": 1.3155098181172908,
+      "bulk_crushed_to_zero_pct": 100.0,
+      "snr_db": 31.875109597053616,
+      "crest_factor": 101.93849207734515
+    },
+    {
+      "outlier_std": 30.0,
+      "activation": "SCILU",
+      "bulk_rmse": 0.2656733360864798,
+      "bulk_crushed_to_zero_pct": 85.33033427464373,
+      "snr_db": 21.378120352942737,
+      "crest_factor": 60.457916003913596
+    }
+  ]
+}
