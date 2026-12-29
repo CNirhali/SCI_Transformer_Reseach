@@ -98,3 +98,23 @@
 ## 9. Important Note on Scope & Next Steps
 
 These numbers are verified end-to-end on `cuda` (`NVIDIA GeForce GTX 1050 Ti`). Before peer-reviewed submission (e.g., TMLR / MLSys / ICLR workshop), run `experiments/train_fineweb_ablation.py` at 125M–1.1B parameters on FineWeb-Edu and `experiments/bench_triton_speed.py` on Linux/CUDA with Triton enabled.
+
+## 10. Full-Scale GPU Ablation (`4.79M` params, `19.66M` total tokens, `NVIDIA GeForce GTX 1050 Ti`)
+
+Config: `d=256, L=6, H=4, T=256, B=32, steps=400` (`3.28M` tokens/activation, 100% GPU-resident `tinyshakespeare`, fused `AdamW`). Live post-training quantization was evaluated by hooking all 6 MLP layers directly during validation (`w_down` pre-hook).
+
+| Activation | Params | Val Loss | PPL | Peak `|act|` | Exact Zero % | INT8 ΔPPL (RMSE) | FP8 ΔPPL (RMSE) | MXFP4 ΔPPL (RMSE) | tok/s | Peak VRAM |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `relu2` | 4,787,456 | **1.5629** | **4.77** | 13.01 | **69.0%** | +0.0833 (0.00933) | +0.0799 (0.00550) | +0.1001 (0.02782) | 6,751 | 2.18 GB |
+| `swiglu` (GLU) | 4,775,168 | 1.5767 | 4.84 | 11.23 | 0.0% | +0.0717 (0.01086) | **+0.0640** (0.00406) | +0.0937 (0.02253) | 6,745 | 2.48 GB |
+| **`scilu_sparse`** (`δ=0.5`, learnable) | 4,787,480 | 1.5845 | 4.88 | 5.35 | 32.3% | **+0.0658 (0.00516)** | +0.0659 **(0.00330)** | **+0.0835 (0.01692)** | 7,165 | 2.18 GB |
+| **`scilu`** (`δ=1.5`) | 4,787,474 | 1.6330 | 5.12 | 4.57 | 1.9% | +0.0684 (0.00684) | +0.0641 (0.00360) | +0.1024 (0.02111) | **11,171** | **2.13 GB** |
+| `xielu` | 4,787,468 | 1.6961 | 5.45 | 17.48 | 0.0% | +0.0990 (0.02691) | +0.0893 (0.00887) | +0.1398 (0.05177) | 4,467 | 3.13 GB |
+| `gelu` | 4,787,456 | 1.7175 | 5.57 | **4.37** | 0.0% | +0.0751 (0.00600) | +0.0760 (0.00546) | +0.1106 (0.02799) | 8,023 | 2.18 GB |
+
+**Key findings:**
+- **`scilu_sparse` (`δ=0.5`, learnable)** achieved the **#1 lowest live activation RMSE across ALL 4 quantization formats** (`INT8 per-tensor`, `INT8 per-channel`, `FP8-E4M3`, `MXFP4 b32`) and the **#1 lowest live ΔPPL** on both `INT8 per-tensor` (`+0.0658`) and `MXFP4 b32` (`+0.0835`).
+- Lowering `δ` from `1.5` → `0.5` (learnable) improved val loss by **`-0.0485`**, increased exact-zero sparsity **17× (`1.9% → 32.3%`)**, and cut live `MXFP4` ΔPPL from `+0.1024 → +0.0835`.
+- **`scilu_sparse` beat `xIELU` by `-0.1116` val loss** (`1.5845` vs `1.6961`) and **`GELU` by `-0.1331`** (`1.7175`), with **3.3× lower peak `|act|`** and **~0.96 GB less VRAM** than `xIELU`.
+
+![gpu_full_scale_ablation.png](figures/gpu_full_scale_ablation.png)

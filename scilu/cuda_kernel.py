@@ -522,8 +522,9 @@ class _SCILUCudaFn(torch.autograd.Function):
             else:
                 pgrads = torch.zeros(4, dtype=torch.float32, device=x_c.device)
                 p_pg = ctypes.c_uint64(pgrads.data_ptr())
-                # Cap grid size to reduce atomic contention while saturating SMs
-                grid = min((n_v4 + block - 1) // block, 1024)
+                # Cap grid to SM count * 16 to saturate SMs while minimizing atomic contention
+                sm_count = torch.cuda.get_device_properties(dev_idx).multi_processor_count
+                grid = min((n_v4 + block - 1) // block, max(sm_count * 16, 64))
                 c_n = ctypes.c_longlong(n_v4)
                 _MANAGER.launch(
                     dev_idx,
