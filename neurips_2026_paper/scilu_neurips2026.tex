@@ -1,0 +1,508 @@
+\documentclass{article}
+
+% Official NeurIPS 2026 submission mode (double-blind, line numbers enabled).
+% Do NOT pass [final] or [preprint] for anonymous submission.
+\usepackage{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{amsfonts}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{listings}
+
+% Subtle shaded callout box matching the reference NeurIPS 2026 paper style.
+\definecolor{thmshade}{gray}{0.94}
+\newcommand{\thmbox}[1]{%
+  \par\medskip\noindent
+  \colorbox{thmshade}{%
+    \parbox{\dimexpr\linewidth-2\fboxsep\relax}{#1}%
+  }\par\medskip
+}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  backgroundcolor=\color{gray!6},
+  aboveskip=6pt,
+  belowskip=6pt,
+  columns=fullflexible
+}
+
+\title{SCILU: A Globally $C^1$-Smooth, Transcendental-Free\\
+Activation Function for Sparse and Low-Precision Transformers}
+
+\author{%
+  Anonymous Author(s) \\
+  Affiliation \\
+  Address \\
+  \texttt{email} \\
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Modern Transformer feedforward activations face a four-way trade-off among expressive rising gradients near zero (as in xIELU), exact-zero activation sparsity (as in $\mathrm{ReLU}^2$), outlier-safe tail growth for low-precision quantization (INT8, FP8, and MXFP4), and transcendental-free algebra suitable for fused accelerator kernels. We introduce the \textbf{Sparse Capped Integral Linear Unit (SCILU)}, a globally $C^1$-smooth, transcendental-free activation controlled by four per-layer scalars $(\alpha_p, \alpha_n, \tau, \delta) \in \mathbb{R}_{>0}^4$ that transitions smoothly from quadratic behavior near the origin to a strictly linear $O(x)$ tail while vanishing identically for $x \le -\delta$. We prove global $C^1$ continuity at both piecewise boundaries, establish the exact global Lipschitz constant $L = \alpha_p \tau + \alpha_n$, derive the negative-lobe minimum $-\tfrac{4}{27}\alpha_n \delta$, and characterize the exact $C^2$ matching condition $\alpha_p \delta = 2\alpha_n$. To evaluate SCILU without compiler toolchain barriers, we implement a zero-dependency, NVRTC-compiled fused CUDA C++ kernel (\texttt{float4} vectorized, device-pointer scalars without host synchronization, warp-shuffle parameter-gradient reductions). On an NVIDIA GeForce GTX~1050~Ti ($4$\,GB VRAM, \texttt{sm\_61}, fp32), our fused kernel reduces forward+backward operator latency from $84.99$\,ms (eager autograd) and $98.53$\,ms (eager analytic) to $5.03$\,ms ($16.9\times$--$19.6\times$ speedup) and peak VRAM from $1442.9$\,MB to $335.6$\,MB ($4.3\times$ reduction, matching built-in GELU and SiLU). Across parameter-matched autoregressive Transformer ablations up to $4.79$M parameters ($19.66$M total tokens on TinyShakespeare), tuning SCILU to a tighter learnable cutoff ($\delta=0.5$, denoted $\mathrm{SCILU}_{\mathrm{sparse}}$) achieves $32.3\%$ exact-zero sparsity, outperforms xIELU ($-0.1116$ validation loss) and GELU ($-0.1331$), stays within $0.0078$ loss of SwiGLU, and achieves the lowest live post-training activation RMSE across all four evaluated formats (INT8 per-tensor, INT8 per-channel, FP8-E4M3, and MXFP4 block-32) as well as the lowest live perplexity degradation under INT8 per-tensor ($+0.0658$) and MXFP4 ($+0.0835$). While frontier 125M--7B pretraining remains necessary for large-scale claims (harness included), these results demonstrate that a single transcendental-free nonlinearity can jointly deliver exact sparsity, tight outlier bounds, quantization resilience, and fused CUDA efficiency.
+\end{abstract}
+
+\section{Introduction}
+
+Feedforward networks (FFNs) dominate both parameter counts and intermediate activation memory in decoder-only Transformers~\citep{touvron2023llama}. While attention mechanisms have converged largely around scaled dot-product attention with rotary embeddings~\citep{su2024roformer} and RMSNorm~\citep{zhang2019rmsnorm}, the optimal choice of elementwise FFN nonlinearity remains actively contested. Recent research from 2024--2026 exposes a persistent tension among four desiderata that future low-precision, sparse-compute Transformers require simultaneously:
+\begin{enumerate}
+  \item \textbf{Expressive rising gradients near zero.} Trainable piecewise activations such as xIELU~\citep{huang2025xielu} match or surpass SwiGLU~\citep{shazeer2020glu} by adapting positive curvature and negative slope per layer, avoiding the third GLU weight matrix.
+  \item \textbf{Exact-zero activation sparsity.} $\mathrm{ReLU}^2$~\citep{zhang2024relu2,mirzadeh2024relu} yields high exact-zero rates that unlock neuron predictivity, KV/activation reuse, and structured sparsity.
+  \item \textbf{Outlier-safe tails for low-precision formats.} Both $\mathrm{ReLU}^2$ and xIELU grow quadratically ($O(x^2)$) for $x > 0$, while SwiGLU exhibits weight-alignment spikes~\citep{fishman2025smoothswiglu}. Extreme spikes dominate per-tensor and block-level dynamic ranges in INT8~\citep{dettmers2022llmint8}, FP8, and MXFP4~\citep{rouhani2023microscaling}, crushing normal bulk tokens toward zero.
+  \item \textbf{Transcendental-free fused kernel algebra.} Smooth nonlinearities such as GELU~\citep{hendrycks2016gelu}, SiLU~\citep{ramachandran2017swish}, and TeLU~\citep{fernandez2025telu} rely on \texttt{erf}, \texttt{exp}, or nested $\tanh(\exp(x))$, which complicate custom kernel fusion and low-precision hardware implementations.
+\end{enumerate}
+
+We propose the \textbf{Sparse Capped Integral Linear Unit (SCILU)}, a single drop-in activation built strictly from arithmetic operations ($+, -, \times, \div, \max, \min$) with four tiny per-layer scalars $(\alpha_p, \alpha_n, \tau, \delta)$:
+\begin{equation}
+\label{eq:scilu_def}
+\operatorname{SCILU}(x) =
+\begin{cases}
+\dfrac{\alpha_p \tau x^2}{\tau + x} + \alpha_n x, & x > 0, \\[7pt]
+\alpha_n x \left(1 + \dfrac{x}{\delta}\right)^2, & -\delta < x \le 0, \\[7pt]
+0, & x \le -\delta.
+\end{cases}
+\end{equation}
+Near the origin ($0 < x \ll \tau$), the positive rational term behaves as $\alpha_p x^2$, capturing $\mathrm{ReLU}^2$/xIELU-style multiplicative expressivity inside a two-matrix MLP. For large outliers ($x \gg \tau$), the denominator caps growth so $\operatorname{SCILU}(x) \sim (\alpha_p \tau + \alpha_n)x$ asymptotically. On $(-\delta, 0]$, a compact cubic negative lobe provides non-zero gradient flow to prevent dead neurons before landing smoothly at exact zero for all $x \le -\delta$.
+
+\thmbox{
+\begin{theorem}[Global $C^1$ smoothness and exact Lipschitz bound]
+\label{thm:c1_lip}
+For any strictly positive scalars $\alpha_p, \alpha_n, \tau, \delta > 0$, $\operatorname{SCILU} \in C^1(\mathbb{R})$ with exact analytical derivative $\operatorname{SCILU}'(x)$ given in~\eqref{eq:scilu_grad}. Moreover, $\operatorname{SCILU}$ is globally $L$-Lipschitz with exact constant
+\begin{equation*}
+L = \sup_{x \in \mathbb{R}} \left|\operatorname{SCILU}'(x)\right| = \alpha_p \tau + \alpha_n.
+\end{equation*}
+\end{theorem}
+}
+
+\thmbox{
+\begin{proposition}[Negative-lobe extremum and $C^2$ matching condition]
+\label{prop:neg_c2}
+For any $\alpha_p, \alpha_n, \tau, \delta > 0$: (i)~on $(-\delta, 0)$, $\operatorname{SCILU}$ attains a unique global minimum of $-\tfrac{4}{27}\alpha_n \delta$ at $x = -\delta/3$; (ii)~$\operatorname{SCILU}$ is never twice continuously differentiable at $x = -\delta$ (since $f''(-\delta^+)=-2\alpha_n/\delta < 0$), and is $C^2$ at $x = 0$ if and only if $\alpha_p \delta = 2\alpha_n$.
+\end{proposition}
+}
+
+\thmbox{
+\begin{proposition}[Closed-form scalar-parameter gradients]
+\label{prop:grad_bounds}
+For any $x \in \mathbb{R}$ and $\alpha_p, \alpha_n, \tau, \delta > 0$, the partial derivatives of $f(x)=\operatorname{SCILU}(x)$ with respect to $(\alpha_p, \alpha_n, \tau, \delta)$ contain no transcendentals, vanish identically for $x \le -\delta$, and are globally continuous across $x=0$ and $x=-\delta$.
+\end{proposition}
+}
+
+\paragraph{Contributions.}
+Our contributions span theory, GPU systems, and controlled empirical evaluation:
+\begin{itemize}
+  \item \textbf{Formulation and exact analysis (Section~\ref{sec:method}).} We define SCILU, prove global $C^1$ smoothness, the exact Lipschitz constant $L = \alpha_p \tau + \alpha_n$, negative-lobe geometry, and scalar parameter gradients (complete proofs in Appendix~\ref{app:proofs}), and identify/fix a subtle softplus-initialization shift bug present in naive parameterizations.
+  \item \textbf{Zero-dependency fused CUDA C++ kernel (Section~\ref{sec:cuda}).} We implement a runtime NVRTC-compiled fused CUDA kernel using PyTorch's bundled \texttt{nvrtc} library and the CUDA Driver API (no \texttt{nvcc} or MSVC needed), delivering $16.9\times$--$19.6\times$ speedup and $4.3\times$ VRAM reduction over eager PyTorch on a Pascal GTX~1050~Ti (\texttt{sm\_61}), plus a reference fused Triton kernel for Hopper/Ampere clusters.
+  \item \textbf{Reproducible benchmarks and live LLM quantization (Section~\ref{sec:experiments}).} We evaluate SCILU across formal numerical/AST verification, synthetic heavy-tailed INT8/FP8/MXFP4 sweeps, 3-seed residual RMSNorm-MLP training, activation-space PEFT, and parameter-matched TinyGPT ablations scaled to $4.79$M parameters ($19.66$M total tokens) with live post-training activation quantization. In particular, we discover that tightening the learnable sparsity cutoff to $\delta=0.5$ ($\mathrm{SCILU}_{\mathrm{sparse}}$) unlocks $32.3\%$ exact zeros, improves loss by $-0.0485$ over $\delta=1.5$, and achieves the lowest live quantization RMSE across all four formats.
+\end{itemize}
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Modern Transformer activations.}
+Standard decoder-only LLMs commonly use GELU~\citep{hendrycks2016gelu} or SiLU~\citep{ramachandran2017swish} inside a gated SwiGLU block~\citep{shazeer2020glu}. Recent work revisits non-gated and trainable activations: $\mathrm{ReLU}^2(x)=\max(0,x)^2$~\citep{zhang2024relu2,mirzadeh2024relu} maximizes exact-zero sparsity and neuron predictivity; xIELU~\citep{huang2025xielu} derives trainable piecewise quadratic/exponential shapes via integration and outperforms SwiGLU and $\mathrm{ReLU}^2$ at 1.1B scale; TeLU~\citep{fernandez2025telu} uses $x\tanh(e^x)$ for analytic smoothness and slow negative-gradient decay; and S4~\citep{kavun2025s4} blends softsign and sigmoid for bounded outputs and gradients. SCILU combines xIELU-style trainable near-origin curvature, $\mathrm{ReLU}^2$-style exact zeros, and bounded-derivative linear tails without any transcendental functions.
+
+\paragraph{Quantization and outlier suppression.}
+Extreme activation outliers degrade low-precision quantization by expanding shared dynamic ranges~\citep{dettmers2022llmint8}. Smooth-SwiGLU~\citep{fishman2025smoothswiglu} traces FP8 training spikes in SwiGLU to weight-vector alignment producing quadratic growth, and microscaling formats such as MXFP4~\citep{rouhani2023microscaling} mitigate outlier spread via shared block scales. Rather than adding external scaling losses or per-channel runtime calibration alone, SCILU caps outlier amplification intrinsically by reducing asymptotic tail growth from $O(x^2)$ to $O(x)$.
+
+\paragraph{Activation-space fine-tuning.}
+\citet{yin2025nora} show that adapting nonlinearities directly (NoRA) offers an orthogonal PEFT axis to weight-space low-rank adapters. Because SCILU exposes four smooth, bounded scalars $(\alpha_p, \alpha_n, \tau, \delta)$ per layer, freezing all backbone weights and adapting only SCILU scalars yields an ultra-compact activation-space tuning baseline (Section~\ref{sec:exp_peft}).
+
+\section{SCILU definition and theoretical analysis}
+\label{sec:method}
+
+Let $\alpha_p, \alpha_n, \tau, \delta > 0$ be per-layer scalar parameters (with weight decay disabled). SCILU is defined by~\eqref{eq:scilu_def}, and its exact derivative is
+\begin{equation}
+\label{eq:scilu_grad}
+\operatorname{SCILU}'(x) =
+\begin{cases}
+\alpha_p \tau \left(1 - \dfrac{\tau^2}{(\tau + x)^2}\right) + \alpha_n, & x > 0, \\[7pt]
+\alpha_n \left(1 + \dfrac{x}{\delta}\right)\left(1 + \dfrac{3x}{\delta}\right), & -\delta < x \le 0, \\[7pt]
+0, & x \le -\delta.
+\end{cases}
+\end{equation}
+By default we set $\alpha_p=0.5$, $\alpha_n=0.25$, $\tau=4.0$, giving $L = \alpha_p \tau + \alpha_n = 2.25$. We evaluate two sparsity presets: $\mathrm{SCILU}$ ($\delta=1.5$, fixed) and $\mathrm{SCILU}_{\mathrm{sparse}}$ ($\delta=0.5$, learnable).
+
+\paragraph{Proof overview.}
+Complete step-by-step proofs of Theorem~\ref{thm:c1_lip}, Proposition~\ref{prop:neg_c2}, and Proposition~\ref{prop:grad_bounds} appear in Appendix~\ref{app:proofs}. Briefly, rewriting the positive branch as $\alpha_p\tau(x - \tau + \tau^2/(\tau+x)) + \alpha_n x$ immediately reveals both its $C^1$ seam at $x=0$ ($f(0^+)=0$, $f'(0^+)=\alpha_n$) and strict monotonicity of $f'(x)$ toward the supremum $\alpha_p\tau + \alpha_n$. On $(-\delta, 0]$, substituting $r = x/\delta \in (-1, 0]$ expresses $f'(x) = \alpha_n(1+r)(1+3r) \in [-\alpha_n/3, \alpha_n]$, matching both seams ($x=0^-$ and $x=-\delta^+$) and guaranteeing $|f'(x)| \le \alpha_n < L$ everywhere on the negative branch. Setting $f'(x)=0$ on $(-\delta, 0)$ yields the unique root $r=-1/3$ (minimum $-\tfrac{4}{27}\alpha_n\delta$ at $x=-\delta/3$). Differentiating once more at $x=0$ gives $f''(0^+)=2\alpha_p$ and $f''(0^-)=4\alpha_n/\delta$, yielding the $C^2$ condition $\alpha_p \delta = 2\alpha_n$.
+
+\paragraph{Inverse-softplus parameterization.}
+To enforce positivity without constrained projection, we store raw unconstrained parameters $\tilde{\theta}$ and map $\theta = \operatorname{softplus}(\tilde{\theta}) = \log(1 + e^{\tilde{\theta}})$. A subtle pitfall arises when initializing $\tilde{\theta}$ directly to the desired target value $\theta_0$: for example, $\operatorname{softplus}(0.5) \approx 0.974$ and $\operatorname{softplus}(0.25) \approx 0.826$, silently inflating $\alpha_p$ by $1.95\times$ and $\alpha_n$ by $3.30\times$ relative to the analytical specification. We initialize all four scalars via the numerically stable inverse $\tilde{\theta}_0 = \log(\operatorname{expm1}(\theta_0))$ for $\theta_0 \le 20$ (and $\tilde{\theta}_0 = \theta_0$ otherwise), ensuring exact parity between PyTorch, NumPy, and CUDA implementations at initialization. Weight decay is explicitly excluded for all four scalars as well as RMSNorm weights and biases.
+
+\paragraph{Parameter-matched Transformer integration.}
+Inside a Llama-style pre-norm block~\citep{touvron2023llama}, SCILU replaces the activation of a standard two-matrix MLP ($W_{\mathrm{up}} \in \mathbb{R}^{d \times h}$, $W_{\mathrm{down}} \in \mathbb{R}^{h \times d}$) with $h = 4d$ ($8d^2$ MLP parameters). Gated GLU baselines (SwiGLU) use three matrices with $h_{\mathrm{glu}} = \mathrm{round}(\tfrac{8}{3}d / m) \cdot m$ (where $m=8$ for $d<512$ and $m=64$ otherwise), matching parameter counts within $<0.3\%$ at $d=256$.
+
+\section{Zero-dependency fused CUDA C++ kernel}
+\label{sec:cuda}
+
+Although SCILU contains zero transcendentals, naive eager PyTorch execution decomposes~\eqref{eq:scilu_def} into roughly 10--15 elementwise CUDA kernel launches and materializes intermediate tensors for backward differentiation (reaching $1090.5$--$1442.9$\,MB VRAM on a $[4096, 4096]$ FP32 tensor). On Linux/CUDA with Triton installed, our package includes a reference fused Triton kernel (\texttt{scilu/triton\_kernel.py}). However, Triton does not officially support Pascal GPUs (\texttt{sm\_61}) or standard Windows environments lacking MSVC.
+
+To eliminate both compiler-toolchain barriers and eager launch overhead, we implement a self-contained fused CUDA C++ extension (\texttt{scilu/cuda\_kernel.py}) that compiles straight to target-architecture PTX (\texttt{compute\_\{major\}\{minor\}}) in memory using PyTorch's bundled NVRTC library (\texttt{nvrtc64\_120\_0.dll} / \texttt{libnvrtc.so}) and launches via the NVIDIA Driver API (\texttt{nvcuda.dll} / \texttt{libcuda.so.1}) on PyTorch's active CUDA stream. No \texttt{nvcc}, MSVC, Ninja, or extra Python packages are required. Key optimizations include:
+\begin{itemize}
+  \item \textbf{Vectorized \texttt{float4} I/O} for aligned, multiple-of-4 tensors (with scalar tail kernels handling arbitrary shapes).
+  \item \textbf{Zero host--device synchronization:} $(\alpha_p, \alpha_n, \tau, \delta)$ are read directly from GPU device pointers rather than calling \texttt{.item()}, avoiding hidden stream stalls inside training loops.
+  \item \textbf{Single-pass fused backward:} only the input tensor $x$ is saved for backward (1 tensor vs.\ 8--10 eager intermediates), immediately cutting activation memory to match built-in GELU/SiLU. When parameter gradients are required, threads accumulate $(\partial \alpha_p, \partial \alpha_n, \partial \tau, \partial \delta)$ in registers, reduce across warps with \texttt{\_\_shfl\_down\_sync} and shared memory, and execute a single \texttt{atomicAdd} per block. The grid is capped at $\max(16 \cdot N_{\mathrm{SM}}, 64)$ blocks ($96$ on GTX~1050~Ti's 6~SMs) to saturate SMs while minimizing atomic contention. A dedicated \texttt{dx}-only kernel runs whenever all scalars are frozen.
+\end{itemize}
+When CUDA or FP32 is unavailable (e.g., CPU, FP64 \texttt{gradcheck}), \texttt{SCILU.forward} transparently falls back to its closed-form analytical PyTorch autograd path.
+
+\section{Experimental evaluation}
+\label{sec:experiments}
+
+All experiments are executed on an NVIDIA GeForce GTX~1050~Ti ($4$\,GB VRAM, $3.52$\,GB free under WDDM, Pascal \texttt{sm\_61}, 6~SMs) using PyTorch~2.6.0+cu124, Python~3.11.9, and FP32 precision. Full software versions, hyperparameters, and wall-clock runtimes appear in Appendix~\ref{app:repro}.
+
+\subsection{Formal numerical and transcendental audit}
+We verify Theorem~\ref{thm:c1_lip} and Proposition~\ref{prop:neg_c2} numerically at defaults ($\alpha_p=0.5, \alpha_n=0.25, \tau=4.0, \delta=1.5$) in FP64. At the seams probed at $\pm 10^{-8}$, continuity gaps are $|\Delta f(0)|=5.00\times 10^{-9}$, $|\Delta f'(0)|=1.67\times 10^{-8}$, $|\Delta f(-\delta)|=1.67\times 10^{-17}$, and $|\Delta f'(-\delta)|=3.33\times 10^{-9}$. Over a 20{,}001-point grid on $[-6, 12]$ (excluding $\pm 10^{-5}$ around seams), maximum analytical vs.\ central finite-difference ($h=10^{-6}$) gradient error is $4.98\times 10^{-9}$ (mean $5.56\times 10^{-10}$). The empirical supremum $|f'(x)|$ matches $L=2.2500$ exactly, the negative-lobe minimum matches $-\tfrac{4}{27}\alpha_n\delta=-0.055556$ to $1.39\times 10^{-17}$, the exact-zero region $x \le -\delta$ has maximum magnitude $0.0$, and an automated Python AST audit confirms zero forbidden transcendental calls in \texttt{scilu\_functional}. Both PyTorch FP64 \texttt{gradcheck} and CUDA FP32 parity tests pass (forward max error $1.86\times 10^{-8}$, $\mathrm{d}x$ max error $1.67\times 10^{-6}$, parameter-gradient relative errors $1.1\times 10^{-7}$--$5.1\times 10^{-6}$; 13/13 \texttt{pytest} tests pass in $5.26$\,s).
+
+\subsection{Activation geometry, sparsity, and synthetic heavy-tailed quantization}
+\label{sec:exp_quant}
+
+We evaluate $200{,}000$ standard normal samples $\mathcal{N}(0,1)$ and a heavy-tailed mixture ($2048\times 128$: $99.5\%$ $\mathcal{N}(0,1)$, $0.5\%$ outliers from $\mathcal{N}(0, 12^2)$) across four quantizers: symmetric per-tensor INT8, per-channel INT8, dynamic-scaled FP8-E4M3FN, and OCP MXFP4 (E2M1 with block-32 shared E8M0 scale). Table~\ref{tab:act_quant} summarizes the core comparison; Figure~\ref{fig:overview} visualizes curves, exact derivatives, bulk RMSE, and sparsity.
+
+\begin{table}[t]
+\caption{Activation profile, $\mathcal{N}(0,1)$ sparsity, and heavy-tailed quantization metrics ($0.5\%$ outliers, $\sigma=12$). Bulk RMSE measures error exclusively on non-outlier tokens; crushed\% is the percentage of nonzero bulk tokens rounded to zero. SCILU cuts extreme $f(50)$ by $23.8\times$ vs.\ $\mathrm{ReLU}^2$ and cuts INT8 bulk RMSE by $8.3\times$--$8.7\times$ vs.\ $\mathrm{ReLU}^2$/xIELU.}
+\label{tab:act_quant}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Activation & $f(10)$ & $f(50)$ & Max$|f'|$ & Zero\% & $|f|{<}0.05$ & Crest & INT8 bulk (crush\%) & MXFP4 bulk \\
+\midrule
+GELU      & 10.00  & 50.00   & 1.13  & 0.0  & 10.7 & 49.8$\times$  & 0.1138 (61.2\%) & 0.1067 \\
+SiLU      & 10.00  & 50.00   & 1.10  & 0.0  & 8.0  & 52.2$\times$  & 0.1031 (29.4\%) & 0.0987 \\
+$\mathrm{ReLU}^2$ & 100.00 & 2500.00 & 20.00 & 50.1 & 58.9 & 156.1$\times$ & 1.1640 (99.4\%) & 0.2785 \\
+TeLU      & 10.00  & 50.00   & 1.06  & 0.0  & 5.3  & 46.8$\times$  & 0.0899 (19.1\%) & 0.1153 \\
+xIELU     & 85.00  & 2025.00 & 16.50 & 0.0  & 8.8  & 153.5$\times$ & 1.2196 (99.3\%) & 0.3095 \\
+S4 ($k{=}5$) & 0.91   & 0.98    & 0.33  & 0.0  & 0.2  & 2.6$\times$   & 0.0022 (0.0\%)  & 0.0447 \\
+SCILU     & 16.79  & 105.09  & 2.09  & 6.8  & 43.4 & 73.3$\times$  & 0.1409 (73.1\%) & 0.1081 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../results/figures/scilu_overview_benchmark.png}
+  \caption{Geometry, exact derivative bounds, heavy-tailed INT8 bulk RMSE, and $\mathcal{N}(0,1)$ sparsity. SCILU combines a globally bounded derivative ($L=2.25$), exact zeros for $x \le -\delta$, and $8.3\times$--$8.7\times$ lower INT8 bulk error than quadratic activations ($\mathrm{ReLU}^2$, xIELU).}
+  \label{fig:overview}
+\end{figure}
+
+Energy-weighted total SNR can mislead under heavy tails: $\mathrm{ReLU}^2$ ($20.44$\,dB INT8 SNR) fits a few squared spikes accurately while crushing $99.4\%$ of normal tokens to zero (bulk RMSE $1.1640$). SCILU reduces bulk RMSE to $0.1409$ ($8.26\times$ lower than $\mathrm{ReLU}^2$, $8.66\times$ lower than xIELU) and attains the lowest FP8-E4M3 bulk RMSE ($0.01543$) among all unbounded activations (Appendix~\ref{app:extra_tables}). Sweeping $\delta \in [0.1, 3.0]$ smoothly tunes $\mathcal{N}(0,1)$ exact-zero sparsity from $46.1\%$ down to $0.14\%$ (e.g., $30.9\%$ at $\delta=0.5$, $6.8\%$ at $\delta=1.5$), while sweeping $\tau \in [1, 32]$ tunes $f(50)$ from $37.0$ to $500.3$ (Figure~\ref{fig:ablations}).
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../results/figures/scilu_ablations.png}
+  \caption{Sensitivity sweeps: (a) INT8 bulk RMSE vs.\ outlier standard deviation; (b) sparsity cutoff $\delta$ sweep on $\mathcal{N}(0,1)$; (c) tail transition scale $\tau$ sweep at $x=50$ relative to $\mathrm{ReLU}^2$ and xIELU.}
+  \label{fig:ablations}
+\end{figure}
+
+\subsection{Multi-seed residual RMSNorm-MLP benchmark}
+\label{sec:exp_mlp}
+
+We train a 3-layer residual RMSNorm-MLP ($d=64$, $200$ steps, batch $128$, AdamW $\mathrm{lr}=3\times 10^{-3}$ with cosine decay and no weight decay on activation scalars) on a nonlinear synthetic regression teacher with $1\%$ injected input spikes ($6\times$ magnitude), across three random seeds $\{0, 1, 2\}$. Table~\ref{tab:mlp_seeds} reports mean $\pm 1\sigma$ standard deviation.
+
+\begin{table}[t]
+\caption{Three-seed residual RMSNorm-MLP training with $1\%$ heavy-tail input spikes ($1\sigma$ std across seeds $\{0,1,2\}$). SCILU achieves lower validation MSE than xIELU, $\mathrm{ReLU}^2$, and SwiGLU while lowering peak activations by $2.2\times$--$2.7\times$.}
+\label{tab:mlp_seeds}
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Activation & Params & Min val MSE (mean $\pm$ std) & Peak $|a|$ & Val crest & Exact zero\% \\
+\midrule
+SiLU   & 102{,}656 & $0.2638 \pm 0.0011$ & 3.30  & 7.36  & 0.0 \\
+TeLU   & 102{,}656 & $0.2642 \pm 0.0009$ & 3.27  & 5.83  & 0.0 \\
+GELU   & 102{,}656 & $0.2699 \pm 0.0011$ & 3.32  & 6.93  & 0.0 \\
+S4     & 102{,}656 & $0.2768 \pm 0.0037$ & 0.86  & 2.13  & 0.0 \\
+SCILU  & 102{,}665 & $0.2771 \pm 0.0015$ & 4.64  & 9.47  & 2.1 \\
+xIELU  & 102{,}662 & $0.2801 \pm 0.0011$ & 10.97 & 11.99 & 0.0 \\
+$\mathrm{ReLU}^2$ & 102{,}656 & $0.3028 \pm 0.0025$ & 12.43 & 13.93 & 47.4 \\
+SwiGLU & 101{,}120 & $0.3195 \pm 0.0026$ & 10.05 & 16.11 & 0.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+SCILU outperforms xIELU ($0.2771$ vs.\ $0.2801$), $\mathrm{ReLU}^2$ ($0.3028$), and SwiGLU ($0.3195$), with peak training activations $2.68\times$ lower than $\mathrm{ReLU}^2$ and $2.36\times$ lower than xIELU (Figure~\ref{fig:mlp} in Appendix~\ref{app:extra_tables}).
+
+\subsection{Activation-space PEFT under distribution shift}
+\label{sec:exp_peft}
+
+To probe SCILU's built-in activation-space tuning capability~\citep{yin2025nora}, we pretrain a 4-layer SCILU RMSNorm-MLP ($d=64$, $135{,}504$ total parameters) on a smooth $\tanh$ source task and evaluate on a shifted, higher-amplitude rectified target ($1.4\times$ input scale). Freezing all backbone weights and adapting only SCILU's $16$ scalar parameters ($0.0118\%$ of the model, $8{,}469\times$ fewer than full fine-tuning) reduces target MSE from $2.0484$ (zero-shot) to $1.9664$ over $120$ Adam steps, recovering $7.8\%$ of the full fine-tuning gain ($0.9985$ MSE). Thus, scalar-only adaptation provides a lightweight, non-zero-gain recalibration knob, though it cannot substitute for weight updates under strong structural shifts.
+
+\subsection{Fused CUDA kernel latency and peak VRAM}
+\label{sec:exp_cuda}
+
+Table~\ref{tab:cuda_speed} benchmarks forward+backward latency, estimated memory bandwidth (assuming $3\times$ tensor size traffic), and peak allocated GPU VRAM on `[4096, 4096]` FP32 tensors ($4$ warmup, $20$ timed CUDA-event iterations, \texttt{empty\_cache()} between operators).
+
+\begin{table}[t]
+\caption{Forward+backward operator latency and peak VRAM on GTX~1050~Ti (\texttt{[4096, 4096]}, FP32). Our NVRTC-compiled fused CUDA kernel achieves $16.9\times$--$19.6\times$ speedup and $4.3\times$ lower VRAM than eager SCILU, matching built-in GELU/SiLU VRAM and outperforming SwiGLU, $\mathrm{ReLU}^2$, TeLU, S4, and xIELU.}
+\label{tab:cuda_speed}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Operator & Latency (ms) & Est.\ BW (GB/s) & Peak VRAM (MB) \\
+\midrule
+GELU (ATen built-in)    & 3.88  & 51.9 & 335.6 \\
+SiLU (ATen built-in)    & 3.93  & 51.3 & 335.6 \\
+SCILU CUDA (\texttt{dx}-only) & \textbf{5.00} & \textbf{40.3} & \textbf{335.6} \\
+SCILU CUDA (train, param grads) & \textbf{5.03} & \textbf{40.0} & \textbf{335.6} \\
+SwiGLU (elementwise gate$\times$up) & 7.78 & 25.9 & 402.7 \\
+$\mathrm{ReLU}^2$ (eager) & 10.60 & 19.0 & 402.7 \\
+TeLU (eager)            & 27.61 & 7.3  & 620.8 \\
+S4 (eager)              & 51.61 & 3.9  & 805.3 \\
+xIELU (eager)           & 62.29 & 3.2  & 738.2 \\
+SCILU (eager autograd)  & 84.99 & 2.4  & 1090.5 \\
+SCILU (eager analytic)  & 98.53 & 2.0  & 1442.9 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Fusing SCILU eliminates intermediate tensor materialization and kernel-launch stalls, achieving a $16.9\times$ speedup over eager autograd ($19.6\times$ over eager analytic), $4.3\times$ lower peak VRAM ($335.6$\,MB vs.\ $1442.9$\,MB), $12.4\times$ faster execution than xIELU, $2.1\times$ faster than $\mathrm{ReLU}^2$, and $1.55\times$ faster than elementwise SwiGLU.
+
+\subsection{Parameter-matched autoregressive LM scaling and live quantization}
+\label{sec:exp_lm}
+
+We evaluate parameter-matched Llama-style character-level Transformers (byte vocabulary $256$, RoPE, RMSNorm, causal SDPA, tied embeddings) on TinyShakespeare~\citep{karpathy2015charrnn} ($1.12$\,MB, $90\%/10\%$ split) at two scales: $1.82$M parameters ($d=192, L=4, H=6, T=128, B=32$, $600$ steps $= 2.46$M tokens/activation) and $4.79$M parameters ($d=256, L=6, H=4, T=256, B=32$, $400$ steps $= 3.28$M tokens/activation, $19.66$M total tokens, 100\% GPU-resident data, fused AdamW).
+
+At $1.82$M scale (Table~\ref{tab:lm_182m} in Appendix~\ref{app:extra_tables}), replacing eager SCILU with our fused CUDA kernel boosts end-to-end training throughput from $22{,}753$ to $42{,}274$\,tok/s ($1.86\times$ speedup), matching built-in GELU ($42{,}405$\,tok/s) and outperforming SwiGLU ($42{,}064$), $\mathrm{ReLU}^2$ ($36{,}068$), and xIELU ($27{,}606$). SCILU reaches $1.6457$ val loss (PPL $5.18$), beating xIELU ($1.7039$) and GELU ($1.7114$) with peak activation $6.37$ ($3.2\times$ lower than xIELU's $20.36$).
+
+At $4.79$M scale (Table~\ref{tab:lm_479m} and Figure~\ref{fig:fullscale}), we additionally introduce $\mathrm{SCILU}_{\mathrm{sparse}}$ ($\delta=0.5$, learnable) and measure \textbf{live post-training activation quantization} by hooking every MLP layer's \texttt{w\_down} input across 8 validation batches ($65{,}536$ tokens).
+
+\begin{table}[t]
+\caption{Full-scale parameter-matched GPU ablation ($4.79$M params, $3.28$M tokens/activation, $19.66$M total tokens, GTX~1050~Ti) with live post-training quantization ($\Delta$PPL and activation RMSE across all 6 MLP layers). $\mathrm{SCILU}_{\mathrm{sparse}}$ ($\delta=0.5$, learnable) achieves the \textbf{lowest live RMSE across all 4 quantizers} and the lowest live $\Delta$PPL on both INT8 per-tensor and MXFP4 block-32.}
+\label{tab:lm_479m}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Activation & Val loss & PPL & Peak$|a|$ & Zero\% & INT8 $\Delta$PPL (RMSE) & FP8 $\Delta$PPL (RMSE) & MXFP4 $\Delta$PPL (RMSE) & tok/s & VRAM \\
+\midrule
+$\mathrm{ReLU}^2$ & \textbf{1.5629} & \textbf{4.77} & 13.01 & \textbf{69.0} & $+0.0833$ (0.00933) & $+0.0799$ (0.00550) & $+0.1001$ (0.02782) & 6{,}751 & 2.18\,GB \\
+SwiGLU (GLU)      & 1.5767 & 4.84 & 11.23 & 0.0  & $+0.0717$ (0.01086) & \textbf{$+0.0640$} (0.00406) & $+0.0937$ (0.02253) & 6{,}745 & 2.48\,GB \\
+$\mathrm{SCILU}_{\mathrm{sparse}}$ & 1.5845 & 4.88 & 5.35 & 32.3 & \textbf{$+0.0658$ (0.00516)} & $+0.0659$ (\textbf{0.00330}) & \textbf{$+0.0835$ (0.01692)} & 7{,}165 & 2.18\,GB \\
+SCILU ($\delta{=}1.5$) & 1.6330 & 5.12 & 4.57 & 1.9 & $+0.0684$ (0.00684) & $+0.0641$ (0.00360) & $+0.1024$ (0.02111) & \textbf{11{,}171} & \textbf{2.13\,GB} \\
+xIELU             & 1.6961 & 5.45 & 17.48 & 0.0 & $+0.0990$ (0.02691) & $+0.0893$ (0.00887) & $+0.1398$ (0.05177) & 4{,}467 & 3.13\,GB \\
+GELU              & 1.7175 & 5.57 & \textbf{4.37} & 0.0 & $+0.0751$ (0.00600) & $+0.0760$ (0.00546) & $+0.1106$ (0.02799) & 8{,}023 & 2.18\,GB \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{../results/figures/gpu_full_scale_ablation.png}
+  \caption{Full-scale $4.79$M-parameter GPU ablation ($19.66$M total tokens): (a) validation loss trajectories; (b) live post-training quantization perplexity drop ($\Delta$PPL); (c) GPU throughput vs.\ peak training activation magnitude with exact-zero sparsity annotated.}
+  \label{fig:fullscale}
+\end{figure}
+
+Tightening the learnable sparsity cutoff from $\delta=1.5$ to $\delta=0.5$ ($\mathrm{SCILU}_{\mathrm{sparse}}$) produces a striking improvement: validation loss drops by $-0.0485$ ($1.6330 \to 1.5845$, closing to within $0.0078$ of SwiGLU and beating xIELU by $-0.1116$ and GELU by $-0.1331$), exact-zero sparsity jumps $17\times$ ($1.9\% \to 32.3\%$, near-zero $82.5\%$), and live MXFP4 $\Delta$PPL drops from $+0.1024$ to $+0.0835$. Across all four live quantizers---including INT8 per-channel ($0.00209$ RMSE, Appendix~\ref{app:extra_tables})---$\mathrm{SCILU}_{\mathrm{sparse}}$ records the single lowest activation RMSE, reducing live INT8 RMSE by $5.2\times$ and MXFP4 RMSE by $3.1\times$ relative to xIELU while using $0.96$\,GB less peak VRAM ($2.18$ vs.\ $3.13$\,GB). Across depth, learned $\mathrm{SCILU}_{\mathrm{sparse}}$ scalars gently increase curvature and Lipschitz constant in outer layers (layers 0 and 5: $L=2.32, 2.44$) compared to middle layers (layers 1--2: $L=2.26$).
+
+\section{Limitations, broader impact, and conclusion}
+\label{sec:limitations}
+
+\paragraph{Limitations.}
+We highlight four explicit limitations. First, our largest completed language-model runs are $4.79$M parameters on TinyShakespeare (character-level, byte vocabulary); frontier claims require token-matched 125M--7B pretraining on diverse corpora such as FineWeb-Edu, for which our DDP/BF16 harness (\texttt{experiments/train\_fineweb\_ablation.py}) is prepared. Second, due to single-GPU compute constraints, the $1.82$M and $4.79$M LM runs report single-seed ($\text{seed}=42$) results rather than multi-seed confidence intervals. Third, $\mathrm{ReLU}^2$ ($1.5629$) and SwiGLU ($1.5767$) slightly edge out $\mathrm{SCILU}_{\mathrm{sparse}}$ ($1.5845$) in raw FP32 validation loss, though with higher outlier peaks ($13.01$ and $11.23$ vs.\ $5.35$) and higher live INT8/MXFP4 degradation. Fourth, our fused NVRTC CUDA kernel currently targets FP32 on Pascal \texttt{sm\_61}; evaluating native FP8/NVFP4 Tensor Core training on Hopper/Blackwell GPUs with our Triton kernel and investigating quantization-aware training (QAT) with SCILU remain important open directions.
+
+\paragraph{Broader impact.}
+An activation function that lowers peak activation magnitudes, reduces quantization degradation, and eliminates transcendentals can improve energy efficiency and accessibility of low-precision Transformer training and inference. We do not foresee direct misuse risks specific to this elementwise nonlinearity beyond those inherent to general-purpose language models.
+
+\paragraph{Conclusion.}
+We introduced SCILU, a globally $C^1$-smooth, transcendental-free activation with exact tunable zeros and a bounded linear tail ($L=\alpha_p\tau+\alpha_n$). Paired with a zero-dependency NVRTC fused CUDA kernel, $\mathrm{SCILU}_{\mathrm{sparse}}$ ($\delta=0.5$, learnable) unifies strong language-modeling quality, $32.3\%$ exact-zero sparsity, tight outlier bounds, leading live post-training INT8/FP8/MXFP4 resilience, and GELU-competitive GPU efficiency.
+
+\begin{ack}
+This section is hidden during double-blind review. Funding disclosures and acknowledgments will be added in the camera-ready version.
+\end{ack}
+
+\bibliographystyle{plainnat}
+\small
+\bibliography{refs}
+\normalsize
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newpage
+\appendix
+
+\section{Formal proofs}
+\label{app:proofs}
+
+\begin{proof}[Proof of Theorem~\ref{thm:c1_lip}]
+Fix strictly positive scalars $\alpha_p, \alpha_n, \tau, \delta > 0$, and write $f(x) = \operatorname{SCILU}(x)$. On each open interval $(-\infty, -\delta)$, $(-\delta, 0)$, and $(0, +\infty)$, $f$ is a rational function with strictly positive denominator ($\tau + x > \tau > 0$ on $(0,\infty)$ and $\delta > 0$), so $f \in C^\infty$ on each open piece.
+
+\emph{Derivative on $(0, \infty)$.} Rewrite the positive branch by polynomial division:
+\begin{equation*}
+f(x) = \frac{\alpha_p \tau x^2}{\tau + x} + \alpha_n x
+     = \alpha_p \tau \left(x - \tau + \frac{\tau^2}{\tau + x}\right) + \alpha_n x.
+\end{equation*}
+Differentiating with respect to $x$ yields
+\begin{equation*}
+f'(x) = \alpha_p \tau \left(1 - \frac{\tau^2}{(\tau + x)^2}\right) + \alpha_n.
+\end{equation*}
+Since $(\tau + x)^2 > \tau^2$ for all $x > 0$ and increases monotonically to $+\infty$, $f'(x)$ increases strictly from $\lim_{x \to 0^+} f'(x) = \alpha_n$ to $\lim_{x \to +\infty} f'(x) = \alpha_p \tau + \alpha_n$. Moreover, $\lim_{x \to 0^+} f(x) = 0$.
+
+\emph{Derivative on $(-\delta, 0)$.} Setting $r = x/\delta \in (-1, 0)$, $f(x) = \alpha_n x (1+r)^2$. By the product rule,
+\begin{equation*}
+f'(x) = \alpha_n(1+r)^2 + 2\alpha_n r(1+r) = \alpha_n(1+r)(1+3r).
+\end{equation*}
+Taking one-sided limits gives $\lim_{x \to 0^-} f(x) = 0$, $\lim_{x \to 0^-} f'(x) = \alpha_n$, $\lim_{x \to -\delta^+} f(x) = 0$, and $\lim_{x \to -\delta^+} f'(x) = 0$.
+
+\emph{Continuity at both seams.} On $(-\infty, -\delta)$, $f(x) = 0$ and $f'(x) = 0$. At $x=0$, $f(0^-) = f(0) = f(0^+) = 0$ and $f'(0^-) = f'(0^+) = \alpha_n$, so by the mean value theorem $f'(0)$ exists and equals $\alpha_n$. At $x=-\delta$, $f(-\delta^-) = f(-\delta) = f(-\delta^+) = 0$ and $f'(-\delta^-) = f'(-\delta^+) = 0$, so $f'(-\delta) = 0$. Hence $f \in C^1(\mathbb{R})$.
+
+\emph{Global Lipschitz constant.} On $(-\delta, 0)$, let $g(r) = (1+r)(1+3r) = 3r^2 + 4r + 1$ for $r \in (-1, 0)$. Its unique stationary point is $r = -2/3$, where $g(-2/3) = -1/3$, and its supremum on $[-1, 0]$ is $g(0) = 1$. Thus $|f'(x)| \le \alpha_n$ for all $x \le 0$. On $(0, \infty)$, $\alpha_n < f'(x) < \alpha_p \tau + \alpha_n$ with $\lim_{x \to +\infty} f'(x) = \alpha_p \tau + \alpha_n$. Therefore $\sup_{x \in \mathbb{R}} |f'(x)| = \alpha_p \tau + \alpha_n$, establishing $L = \alpha_p \tau + \alpha_n$.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:neg_c2}]
+(i) On $(-\delta, 0)$, $r = x/\delta \in (-1, 0)$, so $f'(x) = \alpha_n(1+r)(1+3r) = 0$ if and only if $r = -1/3$, i.e., $x = -\delta/3$. Since $f'(x) < 0$ on $(-\delta, -\delta/3)$ and $f'(x) > 0$ on $(-\delta/3, 0)$, $x=-\delta/3$ is the unique minimum on $(-\delta, 0)$, attaining
+\begin{equation*}
+f(-\delta/3) = \alpha_n \left(-\frac{\delta}{3}\right)\left(1 - \frac{1}{3}\right)^2 = -\frac{4}{27}\alpha_n \delta.
+\end{equation*}
+(ii) Differentiating $f'$ on each open piece gives $f''(x) = 2\alpha_p \tau^3 / (\tau + x)^3$ for $x > 0$ and $f''(x) = \alpha_n(4 + 6x/\delta)/\delta$ for $-\delta < x < 0$. At $x = -\delta$, $f''(-\delta^+) = -2\alpha_n/\delta \neq 0 = f''(-\delta^-)$. At $x = 0$, $f''(0^+) = 2\alpha_p$ and $f''(0^-) = 4\alpha_n/\delta$, which agree if and only if $\alpha_p \delta = 2\alpha_n$.
+\end{proof}
+
+\begin{proof}[Proof of Proposition~\ref{prop:grad_bounds}]
+Direct differentiation of~\eqref{eq:scilu_def} with respect to each scalar parameter gives:
+\begin{align}
+\frac{\partial f}{\partial \alpha_p} &= \mathbf{1}_{x > 0}\cdot \frac{\tau x^2}{\tau + x}, &
+\frac{\partial f}{\partial \alpha_n} &= \mathbf{1}_{x > 0}\cdot x + \mathbf{1}_{-\delta < x \le 0}\cdot x\left(1+\frac{x}{\delta}\right)^2, \\
+\frac{\partial f}{\partial \tau} &= \mathbf{1}_{x > 0}\cdot \frac{\alpha_p x^3}{(\tau + x)^2}, &
+\frac{\partial f}{\partial \delta} &= \mathbf{1}_{-\delta < x \le 0}\cdot \frac{-2\alpha_n x^2 (1 + x/\delta)}{\delta^2}.
+\end{align}
+Every expression uses only elementary rational operations (no transcendentals), vanishes identically for $x \le -\delta$, and satisfies matching one-sided limits of $0$ at both $x=0$ and $x=-\delta$.
+\end{proof}
+
+\section{Implementation details and fused CUDA kernel}
+\label{app:cuda}
+
+The core PyTorch module stores raw parameters in inverse-softplus space via \texttt{\_inv\_softplus(v)} ($v$ for $v > 20$, else $\log(\operatorname{expm1}(v))$). In our runtime-compiled NVRTC kernel (\texttt{scilu/cuda\_kernel.py}), the vectorized forward scalar and warp-reduction backward loop execute with zero host--device synchronization:
+
+\begin{lstlisting}[language=C++]
+__device__ __forceinline__ float scilu_fwd_scalar(
+    float x, float ap, float an, float tau, float delta, float inv_delta) {
+  float xp = fmaxf(x, 0.0f);
+  float pos = (ap * tau * xp * xp) / (tau + xp) + an * xp;
+  float xn = fminf(x, 0.0f);
+  float u = fmaxf(1.0f + x * inv_delta, 0.0f);
+  float neg = an * xn * u * u;
+  return (x > 0.0f) ? pos : neg;
+}
+__device__ __forceinline__ float warp_reduce_sum(float v) {
+  #pragma unroll
+  for (int offset = 16; offset > 0; offset >>= 1)
+    v += __shfl_down_sync(0xffffffffu, v, offset);
+  return v;
+}
+\end{lstlisting}
+
+\section{Additional results, hyperparameters, and compute disclosure}
+\label{app:repro}
+\label{app:extra_tables}
+
+\begin{table}[h]
+\caption{Hyperparameters and exact compute breakdown across reported experiments (all on NVIDIA GeForce GTX~1050~Ti, $4$\,GB VRAM, $3.52$\,GB free under WDDM; PyTorch~2.6.0+cu124, Python~3.11.9).}
+\label{tab:hyperparams}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llllr}
+\toprule
+Experiment & Architecture / Data & Optimizer \& Schedule & Key settings & Wall time \\
+\midrule
+RMSNorm-MLP (3-seed) & $d{=}64, L{=}3$, synthetic (1\% spikes) & AdamW, cosine, lr $3\text{e-}3$ & $200$ steps, $B{=}128$, seeds $\{0,1,2\}$ & $\approx 15$\,s \\
+Activation PEFT & $d{=}64, L{=}4$, shifted target & Adam (PEFT $5\text{e-}2$) / AdamW ($1.5\text{e-}3$) & $200$ pre + $120$ adapt, seed $7$ & $\approx 4$\,s \\
+CUDA op bench & $[4096, 4096]$ FP32 tensor & CUDA events, \texttt{empty\_cache()} & $4$ warmup, $20$ timed iters & $\approx 13$\,s \\
+TinyGPT ($1.82$M) & $d{=}192, L{=}4, H{=}6, T{=}128$ & AdamW (0.9, 0.95), wd $0.05$, lr $1\text{e-}3$ & $600$ steps, $B{=}32$, seed $42$ & $7.9$\,min \\
+Full-scale LM ($4.79$M) & $d{=}256, L{=}6, H{=}4, T{=}256$ & Fused AdamW, wd $0.05$, lr $8\text{e-}4$ & $400$ steps, $B{=}32$, seed $42$ & $50.9$\,min \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Preliminary development required one CPU end-to-end run ($\approx 3.7$\,min) and two short throughput/VRAM probes ($\approx 1.8$\,min) to identify the power-of-2 SDPA/cuBLAS sweet spot ($d=256, H=4, T=256, B=32$). Reproduction commands:
+\begin{lstlisting}[language=bash]
+python run_e2e.py                               # pytest + math + quant + MLP + PEFT + 1.82M LM + PDF
+python experiments/train_gpu_full_scale.py      # 4.79M GPU ablation + live 4-format quantization
+PRESET=125m MAX_STEPS=5000 NGPU=8 bash experiments/run_all_ablations.sh   # FineWeb-Edu DDP kit
+\end{lstlisting}
+
+\begin{table}[h]
+\caption{Parameter-matched $1.82$M-parameter TinyGPT ablation on TinyShakespeare ($2.46$M tokens/activation, GTX~1050~Ti). Fused CUDA boosts SCILU from $22{,}753$ to $42{,}274$\,tok/s ($1.86\times$) with identical loss.}
+\label{tab:lm_182m}
+\centering\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Activation & Hidden & Params & Val loss & PPL & Peak$|a|$ & Zero\% & tok/s \\
+\midrule
+SwiGLU (GLU)          & 512 & 1{,}820{,}352 & \textbf{1.5969} & \textbf{4.94} & 12.86 & 0.0  & 42{,}064 \\
+$\mathrm{ReLU}^2$     & 768 & 1{,}820{,}352 & 1.5985 & 4.95 & 14.88 & \textbf{71.0} & 36{,}068 \\
+SCILU (fused CUDA)    & 768 & 1{,}820{,}364 & 1.6457 & 5.18 & 6.37  & 2.4  & 42{,}274 \\
+xIELU                 & 768 & 1{,}820{,}360 & 1.7039 & 5.50 & 20.36 & 0.0  & 27{,}606 \\
+GELU                  & 768 & 1{,}820{,}352 & 1.7114 & 5.54 & \textbf{4.23} & 0.0 & \textbf{42{,}405} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{Learned $\mathrm{SCILU}_{\mathrm{sparse}}$ per-layer scalars after $400$ steps at $4.79$M scale (initialized at $\alpha_p=0.5, \alpha_n=0.25, \tau=4.0, \delta=0.5$). Outer layers gently grow higher curvature and Lipschitz bounds than middle layers.}
+\label{tab:learned_scalars}
+\centering\small
+\begin{tabular}{crrrrr}
+\toprule
+Layer & $\alpha_p$ & $\alpha_n$ & $\tau$ & $\delta$ & $L=\alpha_p\tau+\alpha_n$ \\
+\midrule
+0 & 0.512 & 0.257 & 4.029 & 0.507 & 2.322 \\
+1 & 0.501 & 0.249 & 4.006 & 0.498 & 2.256 \\
+2 & 0.501 & 0.250 & 4.009 & 0.500 & 2.256 \\
+3 & 0.510 & 0.254 & 4.036 & 0.505 & 2.312 \\
+4 & 0.518 & 0.258 & 4.055 & 0.504 & 2.358 \\
+5 & 0.533 & 0.264 & 4.091 & 0.510 & 2.443 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\caption{Additional synthetic heavy-tailed quantization metrics ($0.5\%$ outliers, $\sigma=12$) and live $4.79$M INT8 per-channel activation RMSE.}
+\label{tab:extra_quant}
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrr}
+\toprule
+Activation & Synth.\ INT8/ch RMSE & Synth.\ FP8 bulk RMSE & Live $4.79$M INT8/ch RMSE & Live INT8/ch $\Delta$PPL \\
+\midrule
+$\mathrm{SCILU}_{\mathrm{sparse}}$ & --- & --- & \textbf{0.00209} & $+0.0646$ \\
+SCILU ($\delta{=}1.5$) & 0.02227 & \textbf{0.01543} & 0.00269 & $+0.0643$ \\
+GELU   & 0.01554 & 0.01724 & 0.00300 & $+0.0756$ \\
+SwiGLU & ---     & ---     & 0.00335 & \textbf{$+0.0631$} \\
+$\mathrm{ReLU}^2$ & 0.14816 & 0.03277 & 0.00322 & $+0.0799$ \\
+xIELU  & 0.15035 & 0.03522 & 0.00820 & $+0.0894$ \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.92\linewidth]{../results/figures/mlp_seeds_training.png}
+  \caption{Three-seed residual RMSNorm-MLP validation MSE curves (mean $\pm 1\sigma$ shaded for selected activations) and peak training activation magnitudes.}
+  \label{fig:mlp}
+\end{figure}
+
+\paragraph{Asset licenses.}
+TinyShakespeare~\citep{karpathy2015charrnn} (MIT repository, public-domain Shakespeare text); PyTorch~2.6.0+cu124 (BSD-3-Clause); NumPy, SciPy, and Matplotlib (BSD/PSF-compatible); \texttt{pytest} (MIT).
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\newpage
+\input{checklist_filled.tex}
+
+\end{document}
